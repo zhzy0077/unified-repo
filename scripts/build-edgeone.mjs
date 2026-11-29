@@ -47,7 +47,8 @@ export function onRequest(context) {
     GITHUB_TOKEN: env.GITHUB_TOKEN || env.GH_TOKEN || undefined,
     PUBLIC_ORIGIN: env.PUBLIC_ORIGIN || undefined,
     RPM_METADATA: cache,
-  });
+    COMPRESS_PRIMARY_METADATA: true,
+  }, true);
 }
 `;
 

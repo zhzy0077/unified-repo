@@ -1,5 +1,6 @@
 import { decompress } from 'fzstd';
 import { sources } from './sources';
+import { MetadataDiagnostics } from './metadata-diagnostics';
 
 // Runtime-agnostic context: Cloudflare passes its KV binding, EdgeOne passes an
 // in-memory cache. Both expose the same property names so the logic below is shared.
@@ -12,6 +13,7 @@ export interface AppContext {
   GITHUB_TOKEN?: string;
   RPM_METADATA: MetadataCache;
   PUBLIC_ORIGIN?: string;
+  COMPRESS_PRIMARY_METADATA?: boolean;
 }
 
 const encoder = new TextEncoder();
@@ -193,12 +195,18 @@ async function githubPackages(source: (typeof sources.github)[number], release: 
 }
 
 // Keep at most four upstream operations active while preserving configured order.
-async function primary(release: string, arch: string, env: AppContext): Promise<Uint8Array> {
+async function primary(release: string, arch: string, env: AppContext, trace?: MetadataDiagnostics): Promise<Uint8Array> {
   const cacheKey = `repo-primary-v1:${release}:${arch}`;
+  const readStarted = trace && performance.now();
   try {
     const cached = await env.RPM_METADATA.get(cacheKey, 'arrayBuffer');
+    if (trace) trace.mark('snapshot-read', readStarted!, { hit: cached !== null, bytes: cached?.byteLength });
     if (cached !== null) return new Uint8Array(cached);
-  } catch (error) { console.error('KV repository snapshot read failed', error); }
+  } catch (error) {
+    if (trace) trace.mark('snapshot-read', readStarted!, { failed: true });
+    console.error('KV repository snapshot read failed', error);
+  }
+  const buildStarted = trace && performance.now();
   const jobs: Array<() => Promise<string[]>> = [
     ...sources.repositories.map(source => () => repositoryPackages(source, release, arch)),
     ...sources.github.map(source => () => githubPackages(source, release, arch, env)),
@@ -213,11 +221,14 @@ async function primary(release: string, arch: string, env: AppContext): Promise<
   }));
   const packages = results.flat();
   const data = encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><metadata xmlns="http://linux.duke.edu/metadata/common" xmlns:rpm="http://linux.duke.edu/metadata/rpm" packages="${packages.length}">${packages.join('')}</metadata>`);
+  if (trace) trace.mark('snapshot-build', buildStarted!, { bytes: data.length, packages: packages.length });
+  const writeStarted = trace && performance.now();
   try { await env.RPM_METADATA.put(cacheKey, data as Uint8Array<ArrayBuffer>, { expirationTtl: 60 * 60 }); }
   catch (error) { console.error('KV repository snapshot write failed', error); }
+  if (trace) trace.mark('snapshot-write', writeStarted!);
   return data;
 }
-async function handle(request: Request, env: AppContext): Promise<Response> {
+async function handle(request: Request, env: AppContext, trace?: MetadataDiagnostics): Promise<Response> {
   if (!['GET','HEAD'].includes(request.method)) return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
   const url = new URL(request.url);
   if (url.pathname === '/') {
@@ -236,11 +247,47 @@ gpgcheck=0 disables RPM signature verification for this repository.
   const match = /^\/repo\/(\d+)\/(x86_64|aarch64)\/(.*)$/.exec(url.pathname);
   if (!match) return new Response('Not found', {status:404});
   const [, release, arch, path] = match;
-  if (path === 'repodata/repomd.xml' || /^repodata\/[0-9a-f]{64}-primary\.xml$/.test(path)) {
-    const data = await primary(release, arch, env), hash = await digest(data);
-    if (path !== 'repodata/repomd.xml') return path === `repodata/${hash}-primary.xml` ? new Response(data as Uint8Array<ArrayBuffer>, {headers:{'Content-Type':'application/xml','Cache-Control':'no-store'}}) : new Response('Repository snapshot changed; refresh metadata', {status:404});
-    const body = `<?xml version="1.0" encoding="UTF-8"?><repomd xmlns="http://linux.duke.edu/metadata/repo"><revision>${hash}</revision><data type="primary"><checksum type="sha256">${hash}</checksum><location href="repodata/${hash}-primary.xml"/><timestamp>0</timestamp><size>${data.length}</size></data></repomd>`;
-    return new Response(body, {headers:{'Content-Type':'application/xml','Cache-Control':'no-store'}});
+  const manifest = path === 'repodata/repomd.xml';
+  const rawPrimary = /^repodata\/[0-9a-f]{64}-primary\.xml$/.test(path);
+  const gzipPrimary = env.COMPRESS_PRIMARY_METADATA && /^repodata\/[0-9a-f]{64}-primary\.xml\.gz$/.test(path);
+  if (manifest || rawPrimary || gzipPrimary) {
+    const data = await primary(release, arch, env, trace) as Uint8Array<ArrayBuffer>;
+    const digestStarted = trace && performance.now();
+    const hash = await digest(data);
+    if (trace) trace.mark('snapshot-digest', digestStarted!);
+    let bytes = data;
+    let checksum = hash;
+    let location = `repodata/${hash}-primary.xml`;
+    let openMetadata = '';
+    const useGzip = gzipPrimary || (manifest && env.COMPRESS_PRIMARY_METADATA);
+    if (useGzip) {
+      const gzipStarted = trace && performance.now();
+      const stream = new Blob([data]).stream().pipeThrough(new CompressionStream('gzip'));
+      bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+      checksum = await digest(bytes);
+      location = `repodata/${checksum}-primary.xml.gz`;
+      openMetadata = `<open-checksum type="sha256">${hash}</open-checksum>`;
+      if (trace) trace.mark('snapshot-gzip', gzipStarted!, { bytes: bytes.length });
+    }
+
+    const headers = new Headers({ 'Content-Type': 'application/xml', 'Cache-Control': 'no-store' });
+    if (!manifest) {
+      if (path !== location) {
+        const response = new Response('Repository snapshot changed; refresh metadata', { status: 404 });
+        return trace?.finish(response) ?? response;
+      }
+      if (useGzip) {
+        headers.set('Content-Type', 'application/gzip');
+        headers.set('Content-Length', String(bytes.length));
+        headers.set('Cache-Control', 'no-store, no-transform');
+      }
+      const response = new Response(trace?.body(bytes) ?? bytes, { headers });
+      return trace?.finish(response, bytes.length) ?? response;
+    }
+    const openSize = useGzip ? `<open-size>${data.length}</open-size>` : '';
+    const body = `<?xml version="1.0" encoding="UTF-8"?><repomd xmlns="http://linux.duke.edu/metadata/repo"><revision>${checksum}</revision><data type="primary"><checksum type="sha256">${checksum}</checksum>${openMetadata}<location href="${location}"/><timestamp>0</timestamp><size>${bytes.length}</size>${openSize}</data></repomd>`;
+    const response = new Response(body, { headers });
+    return trace?.finish(response, encoder.encode(body).length) ?? response;
   }
   const repoPackage = /^packages\/([^/]+)\/(.+)$/.exec(path);
   if (repoPackage && repoPackage[1] !== 'github') {
@@ -267,7 +314,12 @@ gpgcheck=0 disables RPM signature verification for this repository.
 }
 
 // Shared error boundary used by both platform adapters.
-export async function respond(request: Request, env: AppContext): Promise<Response> {
-  try { return await handle(request, env); }
-  catch (error) { console.error(error); return new Response('Upstream repository error', {status:502}); }
+export async function respond(request: Request, env: AppContext, enableMetadataDiagnostics = false): Promise<Response> {
+  const trace = enableMetadataDiagnostics ? MetadataDiagnostics.forRequest(request) : undefined;
+  try { return await handle(request, env, trace); }
+  catch (error) {
+    console.error(error);
+    const response = new Response('Upstream repository error', { status: 502 });
+    return trace?.finish(response) ?? response;
+  }
 }
