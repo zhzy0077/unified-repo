@@ -1,7 +1,17 @@
-name: Deploy EdgeOne production
+name: Deploy production
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Production deployment target
+        type: choice
+        required: true
+        default: both
+        options:
+          - both
+          - edgeone
+          - cloudflare
 
 permissions:
   contents: read
@@ -11,8 +21,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    if: github.ref == 'refs/heads/main'
+  edgeone:
+    if: github.ref == 'refs/heads/main' && (inputs.target == 'both' || inputs.target == 'edgeone')
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -29,3 +39,26 @@ jobs:
         env:
           EDGEONE_PAGES_API_TOKEN: ${{ secrets.EDGEONE_PAGES_API_TOKEN }}
         run: node scripts/deploy-edgeone.mjs
+
+  cloudflare:
+    if: github.ref == 'refs/heads/main' && (inputs.target == 'both' || inputs.target == 'cloudflare')
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run deploy -- --dry-run
+      - name: Deploy Cloudflare Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID in cloudflare-production}"
+          : "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN in cloudflare-production}"
+          npm run deploy
