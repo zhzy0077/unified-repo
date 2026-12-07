@@ -50,6 +50,16 @@ GitHub RPM metadata is cached in Workers KV for 30 days, keyed by the release as
 
 The combined repository metadata is cached in Workers KV for one hour per Fedora release and architecture. Both `repomd.xml` and primary metadata requests reuse this snapshot. On a cache miss, the Worker fetches upstream metadata with up to four sources processed concurrently and caches the completed result. Concurrent cache misses may each rebuild the snapshot. It generates primary metadata only; filelists and changelog metadata are not provided. A checksum in the primary metadata URL detects a change between requests; refresh DNF metadata if the upstream snapshot changes.
 
+## Manual production deployment
+
+In GitHub Actions, open **Deploy production**, choose the `main` branch, and select `both` (default), `edgeone`, or `cloudflare`. The two jobs run independently when both are selected. If only one fails, rerun that target.
+
+- **EdgeOne** uses the existing GitHub environment `production` and its `EDGEONE_PAGES_API_TOKEN` secret.
+- **Cloudflare** uses the GitHub environment `cloudflare-production`. Set its environment variable `CLOUDFLARE_ACCOUNT_ID` to the account owning Worker `repo` and its environment secret `CLOUDFLARE_API_TOKEN` to a token with the **Editor** role scoped to that existing Worker. The existing `RPM_METADATA` KV namespace ID is in `wrangler.jsonc`. Deploying with this binding requires no separate KV data or zone route permissions. [Cloudflare Workers permissions](https://developers.cloudflare.com/workers/authorization/workers/)
+- Configure the Cloudflare environment's deployment branch rule for `main`. The workflow requests only GitHub `contents: read` and passes the Cloudflare credentials only to the final deploy step. Wrangler's `keep_vars` preserves dashboard variables on deploy. Existing Worker secrets, including its runtime `GITHUB_TOKEN`, stay on Cloudflare. [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/#top-level-only-keys)
+
+After Cloudflare deployment, check for HTTP 200 and a primary metadata location in both Fedora 44 manifests. [x86_64 manifest](https://repo.zhzy.workers.dev/repo/44/x86_64/repodata/repomd.xml) · [aarch64 manifest](https://repo.zhzy.workers.dev/repo/44/aarch64/repodata/repomd.xml)
+
 ## Develop and deploy
 
 Install Node.js and npm, then run:
