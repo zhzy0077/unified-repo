@@ -12,6 +12,6 @@ export const sources = {
     { id: 'teams-for-linux', repository: 'IsmaelMartinez/teams-for-linux', assetPattern: '^teams-for-linux-.+\\.$basearch\\.rpm$' },
     { id: 'clash-verge-rev', repository: 'Clash-Verge-rev/clash-verge-rev', assetPattern: '^Clash\\.Verge-.+\\.$basearch\\.rpm$' },
     { id: 'bitwarden', repository: 'bitwarden/clients', assetPattern: '^bit-Bitwarden-.+-$basearch\\.rpm$' },
-    { id: 'paseo', repository: 'zhzy0077/paseo-pkgs', assetPattern: '^Paseo-[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9]+)?-$basearch\\.rpm$' },
+    { id: 'paseo-upstream', repository: 'getpaseo/paseo', assetPattern: '^Paseo-$tagversion-$basearch\\.rpm$' },
   ],
 } as const;
