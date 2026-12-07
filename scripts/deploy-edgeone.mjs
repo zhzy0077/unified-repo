@@ -1,5 +1,5 @@
 // Deploy the built EdgeOne artifact to the unified-repo project.
-// Secrets are read from the gitignored .env and are never printed or passed as argv.
+// Local deployments synchronize project settings from the gitignored .env.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -64,14 +64,21 @@ async function setProjectEnvs(vars, edToken) {
   console.log(`Set project env vars (Production): ${vars.map(v => v.Key).join(', ')}`);
 }
 
-const { edToken, ghToken } = loadEnv();
 if (!existsSync(path.join(DIST, 'edgeone.json'))) {
   throw new Error('Missing built artifact; run: npm run build:edgeone');
 }
-const vars = [{ Key: 'GITHUB_TOKEN', Value: ghToken }];
-const publicOrigin = await projectOrigin(edToken);
-if (publicOrigin) vars.push({ Key: 'PUBLIC_ORIGIN', Value: publicOrigin });
-await setProjectEnvs(vars, edToken);
+let edToken;
+if (process.env.GITHUB_ACTIONS === 'true') {
+  edToken = process.env.EDGEONE_PAGES_API_TOKEN;
+  if (!edToken) throw new Error('EDGEONE_PAGES_API_TOKEN missing from production environment');
+} else {
+  const local = loadEnv();
+  edToken = local.edToken;
+  const vars = [{ Key: 'GITHUB_TOKEN', Value: local.ghToken }];
+  const publicOrigin = await projectOrigin(edToken);
+  if (publicOrigin) vars.push({ Key: 'PUBLIC_ORIGIN', Value: publicOrigin });
+  await setProjectEnvs(vars, edToken);
+}
 
 const localBin = path.join(ROOT, 'node_modules', '.bin', 'edgeone');
 const useLocal = existsSync(localBin);
