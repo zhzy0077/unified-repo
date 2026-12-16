@@ -18,3 +18,38 @@ jobs:
           # Salt with the run ID so public logs don't expose a stable token identifier.
           digest=$(printf '%s:%s' "$GITHUB_RUN_ID" "$EDGEONE_PAGES_API_TOKEN" | sha256sum)
           echo "EdgeOne SHA-256 (salt $GITHUB_RUN_ID) = ${digest%% *}"
+      - name: Check EdgeOne CLI endpoints (read only)
+        env:
+          EDGEONE_PAGES_API_TOKEN: ${{ secrets.EDGEONE_PAGES_API_TOKEN }}
+        run: |
+          node <<'JS'
+          const token = process.env.EDGEONE_PAGES_API_TOKEN;
+          if (!token) throw new Error('Missing production token');
+          async function probe(host) {
+            try {
+              const response = await fetch('https://' + host + '/v1', {
+                method: 'POST',
+                redirect: 'manual',
+                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+                body: JSON.stringify({ Action: 'DescribePagesProjects', PageNumber: 1, PageSize: 10 }),
+                signal: AbortSignal.timeout(15000),
+              });
+              const data = await response.json().catch(() => null);
+              const result = data?.Data?.Response;
+              const code = result?.Error?.Code;
+              console.log(host, {
+                http: response.status,
+                wrongRegion: data?.Message === 'The Token usage region is incorrect.',
+                apiCode: Number.isInteger(data?.Code) ? data.Code : 'missing',
+                error: typeof code === 'string' && /^[A-Za-z.]{1,60}$/.test(code) ? code : undefined,
+                projectsReturned: Array.isArray(result?.Projects),
+              });
+            } catch (err) {
+              console.log(host, 'request failed', err.cause?.code ?? err.name);
+            }
+          }
+          (async () => {
+            await probe('pages-api.cloud.tencent.com');
+            await probe('pages-api.edgeone.ai');
+          })();
+          JS
