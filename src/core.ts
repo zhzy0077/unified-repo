@@ -60,6 +60,7 @@ function matchesAsset(source: (typeof sources.github)[number], release: string, 
     if (!/^v\d+\.\d+\.\d+$/.test(tag)) return false;
     pattern = pattern.replace('$tagversion', tag.slice(1).replaceAll('.', '\\.'));
   }
+  pattern = pattern.replaceAll('$nodearch', arch === 'x86_64' ? 'x64' : 'arm64');
   return new RegExp(pattern.replaceAll('$releasever', release).replaceAll('$basearch', arch)).test(name);
 }
 function repositoryBase(source: (typeof sources.repositories)[number], release: string, arch: string) {

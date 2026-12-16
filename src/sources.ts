@@ -13,5 +13,6 @@ export const sources = {
     { id: 'clash-verge-rev', repository: 'Clash-Verge-rev/clash-verge-rev', assetPattern: '^Clash\\.Verge-.+\\.$basearch\\.rpm$' },
     { id: 'bitwarden', repository: 'bitwarden/clients', assetPattern: '^bit-Bitwarden-.+-$basearch\\.rpm$' },
     { id: 'paseo-upstream', repository: 'getpaseo/paseo', assetPattern: '^Paseo-$tagversion-$basearch\\.rpm$' },
+    { id: 'winc', repository: 'DEEIX-AI/Winc', assetPattern: '^Winc-$tagversion-linux-$nodearch\\.rpm$' },
   ],
 } as const;
