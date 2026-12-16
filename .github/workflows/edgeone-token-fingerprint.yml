@@ -1,0 +1,20 @@
+name: Check EdgeOne token fingerprint
+
+on: workflow_dispatch
+
+permissions: {}
+
+jobs:
+  fingerprint:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Print run-specific SHA-256 fingerprint
+        env:
+          EDGEONE_PAGES_API_TOKEN: ${{ secrets.EDGEONE_PAGES_API_TOKEN }}
+        run: |
+          : "${EDGEONE_PAGES_API_TOKEN:?Missing production token}"
+          # Salt with the run ID so public logs don't expose a stable token identifier.
+          digest=$(printf '%s:%s' "$GITHUB_RUN_ID" "$EDGEONE_PAGES_API_TOKEN" | sha256sum)
+          echo "EdgeOne SHA-256 (salt $GITHUB_RUN_ID) = ${digest%% *}"
