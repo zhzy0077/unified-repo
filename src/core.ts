@@ -1,5 +1,5 @@
 import { decompress } from 'fzstd';
-import { sources } from './sources';
+import { paseoArmFallback, sources } from './sources';
 import { MetadataDiagnostics } from './metadata-diagnostics';
 
 // Runtime-agnostic context: Cloudflare passes its KV binding, EdgeOne passes an
@@ -179,11 +179,20 @@ async function repositoryPackages(source: (typeof sources.repositories)[number],
 }
 async function githubPackages(source: (typeof sources.github)[number], release: string, arch: string, env: AppContext): Promise<string[]> {
     const packages: string[] = [];
-    const api = `https://api.github.com/repos/${source.repository}/releases/latest`;
-    const releaseInfo = await (await get(api, env.GITHUB_TOKEN)).json() as { tag_name: string; assets: Asset[] };
-    const selected = releaseInfo.assets.filter(asset => matchesAsset(source, release, arch, releaseInfo.tag_name, asset.name));
+    const latest = async (repository: string) =>
+      (await get(`https://api.github.com/repos/${repository}/releases/latest`, env.GITHUB_TOKEN)).json() as Promise<{ tag_name: string; assets: Asset[] }>;
+    const releaseInfo = await latest(source.repository);
+    const matches = (asset: Asset) => matchesAsset(source, release, arch, releaseInfo.tag_name, asset.name);
+    let selected = releaseInfo.assets.filter(matches);
+    let sourceId: string = source.id;
+    if (source.id === 'paseo-upstream' && arch === 'aarch64' && !selected.length) {
+      const community = await latest(paseoArmFallback.repository);
+      if (community.tag_name !== releaseInfo.tag_name) return [];
+      selected = community.assets.filter(matches);
+      sourceId = paseoArmFallback.id;
+    }
     for (const asset of selected) {
-      const href = `packages/github/${source.id}/${encodeURIComponent(releaseInfo.tag_name)}/${encodeURIComponent(asset.name)}`;
+      const href = `packages/github/${sourceId}/${encodeURIComponent(releaseInfo.tag_name)}/${encodeURIComponent(asset.name)}`;
       if (!asset.digest || !/^sha256:[0-9a-f]{64}$/.test(asset.digest) || !Number.isSafeInteger(asset.size) || asset.size <= 0) throw new Error('GitHub asset is missing a valid SHA-256 digest or size');
       // The cached record is independent of release URL, so identical assets can share it.
       const key = `rpm-primary-v1:${asset.digest.slice(7)}:${asset.size}`;
@@ -314,10 +323,10 @@ gpgcheck=0 disables RPM signature verification for this repository.
     const sourceId = gh ? gh[1] : 'deskflow';
     const tag = decodeURIComponent(gh ? gh[2] : legacyGh![1]);
     const name = decodeURIComponent(gh ? gh[3] : legacyGh![2]);
-    // Existing DNF snapshots reference the old community source ID.
-    if (sourceId === 'paseo' && /^v\d+\.\d+\.\d+$/.test(tag)) {
+    // Also accept historical community snapshots with a release suffix or x86_64 RPM.
+    if (sourceId === paseoArmFallback.id && /^v\d+\.\d+\.\d+$/.test(tag)) {
       const historical = new RegExp('^Paseo-' + tag.slice(1).replaceAll('.', '\\.') + '(?:-[0-9]+)?-' + arch + '\\.rpm$');
-      if (historical.test(name)) return Response.redirect(`https://github.com/zhzy0077/paseo-pkgs/releases/download/${tag}/${name}`, 302);
+      if (historical.test(name)) return Response.redirect(`https://github.com/${paseoArmFallback.repository}/releases/download/${tag}/${name}`, 302);
     }
     const source = sources.github.find(item => item.id === sourceId);
     if (!source) return new Response('Unknown repository', {status:404});

@@ -1,4 +1,6 @@
 // Edit these sources and deploy the Worker to change the unified repository.
+export const paseoArmFallback = { id: 'paseo', repository: 'zhzy0077/paseo-pkgs' } as const;
+
 export const sources = {
   repositories: [
     { id: 'ghostty', baseUrl: 'https://download.copr.fedorainfracloud.org/results/scottames/ghostty/fedora-$releasever-$basearch/' },
