@@ -97,7 +97,11 @@ const args = [
 console.log(`Deploying to EdgeOne project ${PROJECT_ID} ...`);
 const r = spawnSync(exe, args, {
   cwd: DIST,
-  env: { ...process.env, EDGEONE_PAGES_API_TOKEN: edToken },
+  env: {
+    ...process.env,
+    EDGEONE_PAGES_API_TOKEN: edToken,
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require="${path.join(ROOT, "scripts/edgeone-diagnostics.cjs")}"`.trim(),
+  },
   encoding: 'utf8',
   stdio: ['inherit', 'pipe', 'inherit'],
   timeout: 10 * 60 * 1000,
