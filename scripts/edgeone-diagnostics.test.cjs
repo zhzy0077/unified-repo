@@ -10,25 +10,34 @@ function setup(t, statuses) {
   t.mock.method(timers, 'setTimeout', async ms => { delays.push(ms); });
   const original = globalThis.fetch;
   const requests = [];
+  const logs = [];
+  t.mock.method(console, 'error', (...args) => logs.push(args.join(' ')));
   globalThis.fetch = async (url, options) => {
     requests.push([url, options]);
     assert.ok(statuses.length, 'unexpected extra request');
-    return new Response('{"Code":0}', { status: statuses.shift() });
+    return new Response('{"Code":0}', { status: statuses.shift(),
+      headers: { 'eo-log-uuid': 'request-' + requests.length, 'set-cookie': 'private' } });
   };
   require('./edgeone-diagnostics.cjs');
   t.after(() => {
     globalThis.fetch = original;
     delete require.cache[require.resolve('./edgeone-diagnostics.cjs')];
   });
-  return { requests, delays };
+  return { requests, delays, logs };
 }
 
 test('replays the same project lookup and returns a readable response', async t => {
-  const { requests, delays } = setup(t, [522, 522, 200]);
+  const { requests, delays, logs } = setup(t, [522, 522, 200]);
   const response = await fetch(endpoint, lookup);
   assert.deepEqual(await response.json(), { Code: 0 });
   assert.deepEqual(requests, Array(3).fill([endpoint, lookup]));
   assert.deepEqual(delays, [1000, 2000]);
+  assert.deepEqual(logs.filter(line => line.includes('EO-LOG-UUID')), [
+    'EdgeOne lookup ' + endpoint + ' HTTP 522 EO-LOG-UUID request-1',
+    'EdgeOne lookup ' + endpoint + ' HTTP 522 EO-LOG-UUID request-2',
+    'EdgeOne lookup ' + endpoint + ' HTTP 200 EO-LOG-UUID request-3 API 0',
+  ]);
+  assert.ok(!logs.join('').includes('private'));
 });
 
 test('returns the last 522 after four retries', async t => {

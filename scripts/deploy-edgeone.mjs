@@ -83,7 +83,7 @@ if (process.env.GITHUB_ACTIONS === 'true') {
 const localBin = path.join(ROOT, 'node_modules', '.bin', 'edgeone');
 const useLocal = existsSync(localBin);
 const exe = useLocal ? localBin : 'npx';
-const prefix = useLocal ? [] : ['--yes', 'edgeone@1.7.5'];
+const prefix = useLocal ? [] : ['--yes', 'edgeone@1.7.10'];
 const args = [
   ...prefix,
   'makers', 'deploy', '.',
