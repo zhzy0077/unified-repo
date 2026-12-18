@@ -14,5 +14,6 @@ export const sources = {
     { id: 'bitwarden', repository: 'bitwarden/clients', assetPattern: '^bit-Bitwarden-.+-$basearch\\.rpm$' },
     { id: 'paseo-upstream', repository: 'getpaseo/paseo', assetPattern: '^Paseo-$tagversion-$basearch\\.rpm$' },
     { id: 'winc', repository: 'DEEIX-AI/Winc', assetPattern: '^Winc-$tagversion-linux-$nodearch\\.rpm$' },
+    { id: 'dbx', repository: 't8y2/dbx', assetPattern: '^DBX[-_]$tagversion(?:-[0-9]+\\.$basearch|_$nodearch)\\.rpm$' },
   ],
 } as const;

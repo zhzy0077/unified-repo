@@ -38,6 +38,7 @@ Install packages normally, for example `sudo dnf install ghostty`. The repositor
 | [bitwarden/clients](https://github.com/bitwarden/clients/releases) | Bitwarden |
 | [getpaseo/paseo](https://github.com/getpaseo/paseo/releases) | Paseo Desktop |
 | [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc/releases) | Winc |
+| [t8y2/dbx](https://github.com/t8y2/dbx/releases) | DBX |
 
 Paseo requires an upstream RPM matching the stable tag version and requested architecture. Upstream v0.19.3 provides x86_64 only. Deploying this configuration omits Paseo from refreshed aarch64 metadata until upstream publishes a matching native RPM. Existing community download paths remain valid for cached metadata.
 
