@@ -56,7 +56,7 @@ The combined repository metadata is cached in Workers KV for one hour per Fedora
 
 In GitHub Actions, open **Deploy production**, choose the `main` branch, and select `both` (default), `edgeone`, or `cloudflare`. The two jobs run independently when both are selected. If only one fails, rerun that target.
 
-- **EdgeOne** uses the existing GitHub environment `production` and its `EDGEONE_PAGES_API_TOKEN` secret.
+- **EdgeOne** uses the existing GitHub environment `production` and its `EDGEONE_PAGES_API_TOKEN` secret. If a project lookup returns HTTP 522, the script retries that lookup after 1, 2, 4, and 8 seconds. It never repeats an upload or deployment.
 - **Cloudflare** uses the GitHub environment `cloudflare-production`. Set its environment variable `CLOUDFLARE_ACCOUNT_ID` to the account owning Worker `repo` and its environment secret `CLOUDFLARE_API_TOKEN` to a token with the **Editor** role scoped to that existing Worker. The existing `RPM_METADATA` KV namespace ID is in `wrangler.jsonc`. Deploying with this binding requires no separate KV data or zone route permissions. [Cloudflare Workers permissions](https://developers.cloudflare.com/workers/authorization/workers/)
 - Configure the Cloudflare environment's deployment branch rule for `main`. The workflow requests only GitHub `contents: read` and passes the Cloudflare credentials only to the final deploy step. Wrangler's `keep_vars` preserves dashboard variables on deploy. Existing Worker secrets, including its runtime `GITHUB_TOKEN`, stay on Cloudflare. [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/#top-level-only-keys)
 
