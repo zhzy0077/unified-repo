@@ -30,6 +30,7 @@ Install packages normally, for example `sudo dnf install ghostty`. The repositor
 | [scottames/ghostty COPR](https://copr.fedorainfracloud.org/coprs/scottames/ghostty/) | Ghostty |
 | [yuezk/globalprotect-openconnect COPR](https://copr.fedorainfracloud.org/coprs/yuezk/globalprotect-openconnect/) | GlobalProtect-openconnect |
 | [Microsoft VS Code](https://packages.microsoft.com/yumrepos/vscode/) | VS Code |
+| [Microsoft Edge](https://packages.microsoft.com/yumrepos/edge/) | Microsoft Edge Stable, Beta, Dev and Canary (x86_64) |
 | [Microsoft RHEL 10 production](https://packages.microsoft.com/rhel/10/prod/) | Microsoft packages, including PowerShell |
 | [Cloudflare cloudflared](https://pkg.cloudflare.com/cloudflared/rpm/) | cloudflared |
 | [deskflow/deskflow](https://github.com/deskflow/deskflow/releases) | Deskflow |
